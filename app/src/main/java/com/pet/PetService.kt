@@ -1,8 +1,5 @@
 package com.pet
 
-import android.app.Notification
-import android.app.NotificationChannel
-import android.app.NotificationManager
 import android.app.Service
 import android.content.Intent
 import android.graphics.PixelFormat
@@ -30,23 +27,8 @@ class PetService : Service() {
 
     override fun onCreate() {
         super.onCreate()
-        startForegroundNotification()
         windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
         addPetView()
-    }
-
-    private fun startForegroundNotification() {
-        val channelId = "pet_channel"
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val channel = NotificationChannel(channelId, "桌宠运行中", NotificationManager.IMPORTANCE_LOW)
-            val nm = getSystemService(NotificationManager::class.java)
-            nm.createNotificationChannel(channel)
-            val notification = Notification.Builder(this, channelId)
-                .setContentTitle("桌宠正在运行")
-                .setSmallIcon(android.R.drawable.ic_menu_info_details)
-                .build()
-            startForeground(1, notification)
-        }
     }
 
     private fun addPetView() {
@@ -113,7 +95,12 @@ class PetService : Service() {
             }
         }
 
-        windowManager.addView(petView, params)
+        try {
+            windowManager.addView(petView, params)
+            Toast.makeText(this, "桌宠已启动", Toast.LENGTH_SHORT).show()
+        } catch (e: Exception) {
+            Toast.makeText(this, "启动失败: ${e.message}", Toast.LENGTH_LONG).show()
+        }
     }
 
     private fun showChatDialog() {
