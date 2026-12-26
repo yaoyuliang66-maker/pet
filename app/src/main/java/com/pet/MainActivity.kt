@@ -92,7 +92,7 @@ class MainActivity : AppCompatActivity() {
                     .putString("ai_key", etApiKey.text.toString().trim())
                     .putString("ai_model", etModel.text.toString().trim().ifEmpty { "deepseek-chat" })
                     .apply()
-                Toast.makeText(this, "AI设置已保存", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this@MainActivity, "AI设置已保存", Toast.LENGTH_SHORT).show()
             }
         }
         layout.addView(btnSaveAi)
