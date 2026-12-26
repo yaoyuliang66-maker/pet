@@ -1,18 +1,24 @@
 package com.pet
 
+import android.animation.ObjectAnimator
+import android.animation.ValueAnimator
+import android.app.AlertDialog
 import android.app.Service
 import android.content.Intent
 import android.graphics.PixelFormat
 import android.net.Uri
 import android.os.Build
 import android.os.IBinder
+import android.os.Looper
+import android.os.Handler
 import android.view.Gravity
 import android.view.MotionEvent
+import android.view.View
 import android.view.WindowManager
+import android.view.animation.AccelerateDecelerateInterpolator
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.Toast
-import androidx.appcompat.app.AlertDialog
 import org.json.JSONArray
 import org.json.JSONObject
 import pl.droidsonroids.gif.GifImageView
@@ -34,9 +40,22 @@ class PetService : Service() {
     private var eatUri: String? = null
     private var sleepUri: String? = null
 
-    private val replies = listOf(
-        "干嘛呀～", "今天也要开心哦", "摸摸我～", "我在这儿呢！", "你终于理我啦", "嘿嘿，你好呀",
-        "别戳啦～", "再戳我要生气啦", "你吃饭了吗？", "工作辛苦啦～", "要不要休息一下？"
+    private val handler = Handler(Looper.getMainLooper())
+    private var isDragging = false
+    private var autoMoveDir = 1
+    private var currentGifUri: String? = null
+
+    private val dailyLines = listOf(
+        "累了就歇会儿吧～",
+        "你今天已经很棒啦！",
+        "别看手机太久，眼睛会累的",
+        "要不要喝口水呀？",
+        "摸鱼被发现了吗？嘿嘿",
+        "我在这儿陪你呢～",
+        "记得伸个懒腰哦",
+        "今天也要开开心心的",
+        "工作再忙也要记得吃饭",
+        "偷偷告诉你，我很可爱"
     )
 
     override fun onCreate() {
@@ -44,6 +63,9 @@ class PetService : Service() {
         windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
         loadUris()
         addPetView()
+        startAutoMove()
+        startRandomChat()
+        startAutoAction()
     }
 
     private fun loadUris() {
@@ -56,11 +78,22 @@ class PetService : Service() {
         sleepUri = sp.getString("sleep_uri", null)
     }
 
-    private fun setImage(uri: String?) {
+    private fun setImage(uri: String?, animate: Boolean = false) {
         val target = uri ?: idleUri
+        if (target == currentGifUri) return
+
         if (target != null) {
             try {
-                petView.setImageURI(Uri.parse(target))
+                if (animate) {
+                    petView.animate().alpha(0f).scaleX(0.8f).scaleY(0.8f).setDuration(120).withEndAction {
+                        petView.setImageURI(Uri.parse(target))
+                        currentGifUri = target
+                        petView.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(150).start()
+                    }.start()
+                } else {
+                    petView.setImageURI(Uri.parse(target))
+                    currentGifUri = target
+                }
                 return
             } catch (e: Exception) {}
         }
@@ -71,7 +104,7 @@ class PetService : Service() {
         petView = GifImageView(this)
         setImage(idleUri)
 
-        val size = (180 * resources.displayMetrics.density).toInt()
+        val size = (110 * resources.displayMetrics.density).toInt()
         params = WindowManager.LayoutParams(
             size, size,
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
@@ -83,14 +116,13 @@ class PetService : Service() {
         ).apply {
             gravity = Gravity.TOP or Gravity.START
             x = 100
-            y = 400
+            y = 500
         }
 
         var initialX = 0
         var initialY = 0
         var initialTouchX = 0f
         var initialTouchY = 0f
-        var isDragging = false
 
         petView.setOnTouchListener { _, event ->
             when (event.action) {
@@ -127,13 +159,68 @@ class PetService : Service() {
         }
     }
 
+    private fun startAutoMove() {
+        handler.postDelayed(object : Runnable {
+            override fun run() {
+                if (!isDragging) {
+                    val screenWidth = resources.displayMetrics.widthPixels
+                    val petWidth = params.width
+                    val step = (20 * resources.displayMetrics.density).toInt()
+
+                    params.x += autoMoveDir * step
+                    if (params.x < 0) {
+                        params.x = 0
+                        autoMoveDir = 1
+                    }
+                    if (params.x > screenWidth - petWidth) {
+                        params.x = screenWidth - petWidth
+                        autoMoveDir = -1
+                    }
+                    if (::petView.isInitialized) {
+                        windowManager.updateViewLayout(petView, params)
+                    }
+                }
+                handler.postDelayed(this, 1500)
+            }
+        }, 2000)
+    }
+
+    private fun startRandomChat() {
+        handler.postDelayed(object : Runnable {
+            override fun run() {
+                if (!isDragging) {
+                    Toast.makeText(this@PetService, dailyLines.random(), Toast.LENGTH_SHORT).show()
+                }
+                handler.postDelayed(this, (18000..35000).random().toLong())
+            }
+        }, 12000)
+    }
+
+    private fun startAutoAction() {
+        handler.postDelayed(object : Runnable {
+            override fun run() {
+                if (!isDragging) {
+                    val candidates = listOfNotNull(sleepUri, eatUri, happyUri)
+                    if (candidates.isNotEmpty()) {
+                        val chosen = candidates.random()
+                        setImage(chosen, animate = true)
+                        petView.postDelayed({
+                            setImage(idleUri, animate = true)
+                        }, 4000)
+                    }
+                }
+                handler.postDelayed(this, (20000..40000).random().toLong())
+            }
+        }, 15000)
+    }
+
     private fun onPetClicked() {
         val candidates = listOfNotNull(happyUri, shyUri, angryUri, eatUri)
-        if (candidates.isNotEmpty()) setImage(candidates.random())
+        if (candidates.isNotEmpty()) {
+            setImage(candidates.random(), animate = true)
+        }
 
-        Toast.makeText(this, replies.random(), Toast.LENGTH_SHORT).show()
-        petView.postDelayed({ setImage(idleUri) }, 2000)
-
+        petView.postDelayed({ setImage(idleUri, animate = true) }, 2200)
         showChatDialog()
     }
 
@@ -156,6 +243,14 @@ class PetService : Service() {
             .show()
     }
 
+    private fun showReplyDialog(reply: String) {
+        AlertDialog.Builder(this)
+            .setTitle("桌宠说")
+            .setMessage(reply)
+            .setPositiveButton("好的", null)
+            .show()
+    }
+
     private fun handleUserMessage(text: String) {
         val lower = text.lowercase()
 
@@ -169,8 +264,8 @@ class PetService : Service() {
         }
 
         if (keywordGif != null) {
-            setImage(keywordGif)
-            petView.postDelayed({ setImage(idleUri) }, 2500)
+            setImage(keywordGif, animate = true)
+            petView.postDelayed({ setImage(idleUri, animate = true) }, 2500)
         }
 
         val sp = getSharedPreferences("pet", MODE_PRIVATE)
@@ -183,12 +278,12 @@ class PetService : Service() {
             thread {
                 val reply = callAI(aiUrl, aiKey, aiModel, text)
                 petView.post {
-                    Toast.makeText(this, "桌宠：$reply", Toast.LENGTH_LONG).show()
+                    showReplyDialog(reply)
                 }
             }
         } else {
             val reply = localReply(lower)
-            Toast.makeText(this, "桌宠：$reply", Toast.LENGTH_SHORT).show()
+            showReplyDialog(reply)
         }
     }
 
@@ -198,7 +293,7 @@ class PetService : Service() {
         listOf("笨", "丑", "讨厌", "坏").any { it in lower } -> "哼！不理你了！"
         listOf("喜欢", "可爱", "好看", "乖", "摸摸").any { it in lower } -> "嘿嘿，好害羞呀～"
         listOf("开心", "你好", "嗨").any { it in lower } -> "你开心我就开心呀！"
-        else -> replies.random()
+        else -> dailyLines.random()
     }
 
     private fun callAI(urlStr: String, apiKey: String, model: String, userText: String): String {
@@ -254,6 +349,7 @@ class PetService : Service() {
 
     override fun onDestroy() {
         super.onDestroy()
+        handler.removeCallbacksAndMessages(null)
         if (::petView.isInitialized) {
             windowManager.removeView(petView)
         }
