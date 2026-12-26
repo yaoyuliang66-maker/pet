@@ -29,7 +29,7 @@ class MainActivity : AppCompatActivity() {
 
     private val requestNotify = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (!granted) {
-            Toast.makeText(this, "建议开启通知权限，否则桌宠可能无法稳定运行", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "建议开启通知权限", Toast.LENGTH_LONG).show()
         }
     }
 
@@ -72,12 +72,8 @@ class MainActivity : AppCompatActivity() {
                     Toast.makeText(this@MainActivity, "请先开启悬浮窗权限", Toast.LENGTH_SHORT).show()
                     return@setOnClickListener
                 }
-                val intent = Intent(this@MainActivity, PetService::class.java)
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                    startForegroundService(intent)
-                } else {
-                    startService(intent)
-                }
+                startService(Intent(this@MainActivity, PetService::class.java))
+                Toast.makeText(this@MainActivity, "正在启动桌宠...", Toast.LENGTH_SHORT).show()
                 moveTaskToBack(true)
             }
         }
