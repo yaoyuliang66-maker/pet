@@ -32,7 +32,7 @@ class MainActivity : AppCompatActivity() {
                     contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 } catch (e: Exception) {}
                 getSharedPreferences("pet", MODE_PRIVATE).edit().putString(key, uri.toString()).apply()
-                Toast.makeText(this, "$label 已保存", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, label + " 已保存", Toast.LENGTH_SHORT).show()
             }
         }
         return { launcher.launch("image/*") }
@@ -57,7 +57,7 @@ class MainActivity : AppCompatActivity() {
         for ((key, label) in slots) {
             val picker = registerPicker(key, label)
             val btn = Button(this).apply {
-                text = "选择$label"
+                text = "选择 $label"
                 setOnClickListener { picker() }
             }
             layout.addView(btn)
@@ -66,7 +66,7 @@ class MainActivity : AppCompatActivity() {
         val sp = getSharedPreferences("pet", MODE_PRIVATE)
 
         val etApiUrl = EditText(this).apply {
-            hint = "AI接口地址（如 https://api.deepseek.com/chat/completions）"
+            hint = "AI接口地址"
             setText(sp.getString("ai_url", ""))
         }
         layout.addView(etApiUrl)
@@ -79,7 +79,7 @@ class MainActivity : AppCompatActivity() {
         layout.addView(etApiKey)
 
         val etModel = EditText(this).apply {
-            hint = "模型名（如 deepseek-chat）"
+            hint = "模型名"
             setText(sp.getString("ai_model", "deepseek-chat"))
         }
         layout.addView(etModel)
