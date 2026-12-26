@@ -18,11 +18,14 @@ class MainActivity : AppCompatActivity() {
 
     private val slots = listOf(
         "idle_uri" to "待机图",
-        "happy_uri" to "开心/点击互动图",
-        "shy_uri" to "害羞/脸红图",
-        "angry_uri" to "生气图",
-        "eat_uri" to "吃东西/玩耍图",
-        "sleep_uri" to "睡觉/工作图"
+        "walk_uri" to "走路图",
+        "happy_uri" to "点击互动1(开心)",
+        "shy_uri" to "点击互动2(害羞)",
+        "surprise_uri" to "移动被点(惊讶)",
+        "eat_uri" to "日常动作1(吃东西)",
+        "sleep_uri" to "日常动作2(睡觉)",
+        "work_uri" to "日常动作3(工作)",
+        "angry_uri" to "生气图"
     )
 
     private fun registerPicker(key: String, label: String): () -> Unit {
