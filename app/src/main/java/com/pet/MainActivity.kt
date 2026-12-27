@@ -169,7 +169,7 @@ class MainActivity : AppCompatActivity() {
 
         layout.addView(sectionTitle("桌宠设置"))
 
-        val etName = cuteInput("给桌宠起个名字", sp.getString("pet_name", "大肥鱼"))
+        val etName = cuteInput("给桌宠起个名字", sp.getString("pet_name", "大肥鱼") ?: "大肥鱼")
         layout.addView(etName)
 
         layout.addView(cuteButton("保存名字") {
@@ -205,7 +205,7 @@ class MainActivity : AppCompatActivity() {
             val sb = StringBuilder()
             for ((key, label) in slots) {
                 val uri = sp.getString("last_$key", null)
-                val time = sp.getString("last_${key}_time", "无")
+                val time = sp.getString("last_${key}_time", "无") ?: "无"
                 val shortUri = if (uri != null) uri.substringAfterLast("/").take(30) else "未选择"
                 sb.append("$label：$shortUri（$time）\n")
             }
@@ -232,13 +232,13 @@ class MainActivity : AppCompatActivity() {
 
         layout.addView(sectionTitle("AI 设置"))
 
-        val etApiUrl = cuteInput("AI接口地址", sp.getString("ai_url", ""))
+        val etApiUrl = cuteInput("AI接口地址", sp.getString("ai_url", "") ?: "")
         layout.addView(etApiUrl)
 
-        val etApiKey = cuteInput("API Key", sp.getString("ai_key", ""), true)
+        val etApiKey = cuteInput("API Key", sp.getString("ai_key", "") ?: "", true)
         layout.addView(etApiKey)
 
-        val etModel = cuteInput("模型名", sp.getString("ai_model", "deepseek-flash"))
+        val etModel = cuteInput("模型名", sp.getString("ai_model", "deepseek-flash") ?: "deepseek-flash")
         layout.addView(etModel)
 
         layout.addView(cuteButton("保存 AI 设置") {
