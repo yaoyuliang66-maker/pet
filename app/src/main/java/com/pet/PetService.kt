@@ -1,8 +1,12 @@
 package com.pet
 
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
 import android.app.Service
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ServiceInfo
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.PixelFormat
@@ -92,6 +96,7 @@ class PetService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        startForegroundNotification()
         windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
         loadUris()
         loadHistory()
@@ -99,6 +104,32 @@ class PetService : Service() {
         startAutoMove()
         startRandomBubble()
         startIdleCycle()
+    }
+
+    private fun startForegroundNotification() {
+        val channelId = "pet_channel"
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val channel = NotificationChannel(channelId, "桌宠运行中", NotificationManager.IMPORTANCE_LOW)
+            val nm = getSystemService(NotificationManager::class.java)
+            nm.createNotificationChannel(channel)
+        }
+        val notification = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            Notification.Builder(this, channelId)
+                .setContentTitle("桌宠正在运行")
+                .setSmallIcon(android.R.drawable.ic_menu_info_details)
+                .build()
+        } else {
+            Notification.Builder(this)
+                .setContentTitle("桌宠正在运行")
+                .setSmallIcon(android.R.drawable.ic_menu_info_details)
+                .build()
+        }
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            startForeground(1, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION)
+        } else {
+            startForeground(1, notification)
+        }
     }
 
     private fun loadUris() {
@@ -376,7 +407,6 @@ class PetService : Service() {
         }
     }
 
-    // 长按看屏：内存截图，不保存相册
     private fun onLongPressLookScreen() {
         val data = ScreenCaptureHolder.data
         val code = ScreenCaptureHolder.resultCode
