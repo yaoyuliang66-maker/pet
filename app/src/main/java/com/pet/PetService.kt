@@ -288,25 +288,23 @@ class PetService : Service() {
                 gravity = Gravity.CENTER_HORIZONTAL
             }
 
-            val tv = TextView(this).apply {
-                this.text = text
-                textSize = 13f
-                setTextColor(Color.parseColor("#333333"))
-                setPadding(32, 18, 32, 18)
-                background = GradientDrawable().apply {
-                    cornerRadius = 28f
-                    setColor(Color.WHITE)
-                    setStroke(2, Color.parseColor("#E5E5E5"))
-                }
+            val tv = TextView(this)
+            tv.setText(text)
+            tv.textSize = 13f
+            tv.setTextColor(Color.parseColor("#333333"))
+            tv.setPadding(32, 18, 32, 18)
+            tv.background = GradientDrawable().apply {
+                cornerRadius = 28f
+                setColor(Color.WHITE)
+                setStroke(2, Color.parseColor("#E5E5E5"))
             }
             wrapper.addView(tv)
 
-            val tip = TextView(this).apply {
-                text = "▼"
-                textSize = 12f
-                setTextColor(Color.WHITE)
-                setPadding(0, 0, 0, 0)
-            }
+            val tip = TextView(this)
+            tip.setText("▼")
+            tip.textSize = 12f
+            tip.setTextColor(Color.WHITE)
+            tip.setPadding(0, 0, 0, 0)
             wrapper.addView(tip)
 
             val bubbleParams = WindowManager.LayoutParams(
@@ -390,28 +388,25 @@ class PetService : Service() {
             }
         }
 
-        val barDot = TextView(this).apply {
-            text = "● ● ●"
-            textSize = 10f
-            setTextColor(Color.parseColor("#B0B7C3"))
-        }
+        val barDot = TextView(this)
+        barDot.setText("● ● ●")
+        barDot.textSize = 10f
+        barDot.setTextColor(Color.parseColor("#B0B7C3"))
         bar.addView(barDot)
 
-        val barTitle = TextView(this).apply {
-            text = "  ${petName} 的小网页"
-            textSize = 12f
-            setTextColor(Color.parseColor("#6B7280"))
-        }
+        val barTitle = TextView(this)
+        barTitle.setText("  ${petName} 的小网页")
+        barTitle.textSize = 12f
+        barTitle.setTextColor(Color.parseColor("#6B7280"))
         bar.addView(barTitle)
         panel.addView(bar)
 
         val scrollView = ScrollView(this)
-        val chatText = TextView(this).apply {
-            textSize = 14f
-            setTextColor(Color.parseColor("#333333"))
-            setPadding(6, 14, 6, 14)
-            minHeight = (60 * resources.displayMetrics.density).toInt()
-        }
+        val chatText = TextView(this)
+        chatText.textSize = 14f
+        chatText.setTextColor(Color.parseColor("#333333"))
+        chatText.setPadding(6, 14, 6, 14)
+        chatText.minHeight = (60 * resources.displayMetrics.density).toInt()
         scrollView.addView(chatText)
         panel.addView(scrollView, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT,
