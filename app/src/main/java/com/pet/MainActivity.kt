@@ -75,7 +75,7 @@ class MainActivity : AppCompatActivity() {
         scroll.addView(layout)
 
         val title = TextView(this).apply {
-            text = "🐟 我的桌宠 🐟"
+            text = "🐟 桌酱 🐟"
             textSize = 24f
             setTextColor(Color.parseColor("#3B82A6"))
             gravity = Gravity.CENTER
