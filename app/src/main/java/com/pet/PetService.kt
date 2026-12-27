@@ -60,6 +60,7 @@ class PetService : Service() {
     private var angryUri: String? = null
     private var chatUri: String? = null
     private var petName: String = "大肥鱼"
+    private var petSizeDp: Int = 110
 
     private val handler = Handler(Looper.getMainLooper())
     private var isDragging = false
@@ -148,6 +149,7 @@ class PetService : Service() {
         angryUri = sp.getString("angry_uri", null)
         chatUri = sp.getString("chat_uri", null)
         petName = sp.getString("pet_name", "大肥鱼") ?: "大肥鱼"
+        petSizeDp = sp.getInt("pet_size", 110)
     }
 
     private fun loadHistory() {
@@ -159,6 +161,20 @@ class PetService : Service() {
         getSharedPreferences("pet", MODE_PRIVATE).edit()
             .putString("chat_history", chatHistory.toString())
             .apply()
+    }
+
+    private fun savePosition() {
+        getSharedPreferences("pet", MODE_PRIVATE).edit()
+            .putInt("pet_x", params.x)
+            .putInt("pet_y", params.y)
+            .apply()
+    }
+
+    private fun restorePosition(): Pair<Int, Int> {
+        val sp = getSharedPreferences("pet", MODE_PRIVATE)
+        val x = sp.getInt("pet_x", 100)
+        val y = sp.getInt("pet_y", 500)
+        return Pair(x, y)
     }
 
     private fun setImage(uri: String?, animate: Boolean = false) {
@@ -188,7 +204,9 @@ class PetService : Service() {
         petView = GifImageView(this)
         setImage(idleUri)
 
-        val size = (110 * resources.displayMetrics.density).toInt()
+        val size = (petSizeDp * resources.displayMetrics.density).toInt()
+        val (savedX, savedY) = restorePosition()
+
         params = WindowManager.LayoutParams(
             size, size,
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
@@ -199,8 +217,8 @@ class PetService : Service() {
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.START
-            x = 100
-            y = 500
+            x = savedX
+            y = savedY
         }
 
         var initialX = 0
@@ -242,11 +260,16 @@ class PetService : Service() {
                 }
                 MotionEvent.ACTION_UP -> {
                     cancelLongPress()
-                    if (!isDragging && !longPressTriggered) handleClick()
+                    if (isDragging) {
+                        savePosition()
+                    } else if (!longPressTriggered) {
+                        handleClick()
+                    }
                     true
                 }
                 MotionEvent.ACTION_CANCEL -> {
                     cancelLongPress()
+                    if (isDragging) savePosition()
                     longPressTriggered = true
                     true
                 }
@@ -301,6 +324,10 @@ class PetService : Service() {
             isActing = false
             setImage(if (walkUri != null) walkUri else idleUri, animate = true)
         }, duration)
+    }
+
+    private fun resumeMove() {
+        isActing = false
     }
 
     private fun startAutoMoveLoop() {
@@ -469,6 +496,7 @@ class PetService : Service() {
     private fun onLongPressLookScreen() {
         if (!ensureScreenCaptureReady()) {
             showBubble("先点主界面的“开启屏幕捕获授权（只需一次）”")
+            resumeMove()
             return
         }
 
@@ -486,6 +514,7 @@ class PetService : Service() {
 
         if (image == null) {
             showBubble("没抓到屏幕画面")
+            resumeMove()
             return
         }
 
@@ -511,6 +540,7 @@ class PetService : Service() {
         } catch (e: Exception) {
             try { image.close() } catch (e2: Exception) {}
             showBubble("截图失败：${e.message}")
+            resumeMove()
         }
     }
 
@@ -525,6 +555,7 @@ class PetService : Service() {
             }
             .addOnFailureListener { e ->
                 showBubble("读屏失败：${e.message}")
+                resumeMove()
             }
     }
 
@@ -540,6 +571,7 @@ class PetService : Service() {
             chatHistory.append("你（看屏幕）：\n桌宠：屏幕内容大概是：$screenText\n")
             saveHistory()
             showBubble("屏幕内容：${screenText.take(40)}")
+            resumeMove()
             return
         }
 
@@ -549,6 +581,7 @@ class PetService : Service() {
                 chatHistory.append("你（看屏幕）：\n桌宠：$reply\n")
                 saveHistory()
                 showBubble(reply.take(80))
+                resumeMove()
             }
         }
     }
@@ -685,9 +718,7 @@ class PetService : Service() {
                             chatText.text = chatHistory.toString()
                             saveHistory()
                             scrollView.post { scrollView.fullScroll(ScrollView.FOCUS_DOWN) }
-                            if (keywordGif != null) {
-                                setImage(keywordGif, animate = true)
-                            }
+                            if (keywordGif != null) setImage(keywordGif, animate = true)
                         }
                     }
                 } else {
@@ -750,7 +781,7 @@ class PetService : Service() {
             } catch (e: Exception) {}
         }
         chatRootView = null
-        isActing = false
+        resumeMove()
         setImage(idleUri, animate = true)
     }
 
