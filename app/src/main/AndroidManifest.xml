@@ -10,7 +10,8 @@
 
     <application
         android:allowBackup="true"
-        android:label="我的桌宠"
+        android:icon="@drawable/icon"
+        android:label="大肥鱼"
         android:supportsRtl="true"
         android:theme="@style/Theme.AppCompat.Light.NoActionBar">
         <activity
