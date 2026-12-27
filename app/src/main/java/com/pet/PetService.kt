@@ -4,6 +4,7 @@ import android.app.Service
 import android.content.Intent
 import android.graphics.Color
 import android.graphics.PixelFormat
+import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Build
@@ -345,6 +346,7 @@ class PetService : Service() {
             gravity = Gravity.CENTER_HORIZONTAL
         }
 
+        // 顶部图
         val topImage = ImageView(this).apply {
             val target = chatUri ?: idleUri
             if (target != null) {
@@ -368,14 +370,24 @@ class PetService : Service() {
         topImageView = topImage
         root.addView(topImage)
 
+        // 聊天框：用 chatUri 当背景，加半透明遮罩保证文字清楚
         val panel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(28, 20, 28, 20)
             background = GradientDrawable().apply {
                 cornerRadius = 28f
-                setColor(Color.WHITE)
+                setColor(Color.parseColor("#E6FFFFFF"))
                 setStroke(2, Color.parseColor("#D0D7DE"))
             }
+        }
+        if (chatUri != null) {
+            try {
+                val inputStream = contentResolver.openInputStream(Uri.parse(chatUri))
+                val drawable = BitmapDrawable(resources, android.graphics.BitmapFactory.decodeStream(inputStream))
+                inputStream?.close()
+                panel.background = drawable
+                panel.alpha = 1f
+            } catch (e: Exception) {}
         }
 
         val bar = LinearLayout(this).apply {
@@ -384,7 +396,7 @@ class PetService : Service() {
             setPadding(18, 10, 18, 10)
             background = GradientDrawable().apply {
                 cornerRadius = 24f
-                setColor(Color.parseColor("#F2F4F7"))
+                setColor(Color.parseColor("#DDF2F4F7"))
             }
         }
 
@@ -418,7 +430,7 @@ class PetService : Service() {
             gravity = Gravity.CENTER_VERTICAL
             background = GradientDrawable().apply {
                 cornerRadius = 26f
-                setColor(Color.parseColor("#F7F9FC"))
+                setColor(Color.parseColor("#EEF7F9FC"))
                 setStroke(2, Color.parseColor("#DCE5F0"))
             }
             setPadding(20, 4, 8, 4)
@@ -518,7 +530,7 @@ class PetService : Service() {
         ))
 
         val chatParams = WindowManager.LayoutParams(
-            (resources.displayMetrics.widthPixels * 0.40).toInt(),
+            (resources.displayMetrics.widthPixels * 0.80).toInt(),
             WindowManager.LayoutParams.WRAP_CONTENT,
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
                 WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
