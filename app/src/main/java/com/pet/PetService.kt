@@ -685,4 +685,155 @@ class PetService : Service() {
                             chatText.text = chatHistory.toString()
                             saveHistory()
                             scrollView.post { scrollView.fullScroll(ScrollView.FOCUS_DOWN) }
-                            if (keywordGif != null) setImage(keyword
+                            if (keywordGif != null) {
+                                setImage(keywordGif, animate = true)
+                            }
+                        }
+                    }
+                } else {
+                    val reply = localReply(lower)
+                    chatHistory.append("${petName}：$reply\n")
+                    chatText.text = chatHistory.toString()
+                    saveHistory()
+                }
+                scrollView.post { scrollView.fullScroll(ScrollView.FOCUS_DOWN) }
+            }
+        }
+        inputRow.addView(sendBtn)
+        panel.addView(inputRow)
+
+        val closeRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.END
+            setPadding(0, 10, 0, 0)
+        }
+        val closeBtn = Button(this).apply {
+            text = "关闭"
+            textSize = 12f
+            setTextColor(Color.WHITE)
+            background = GradientDrawable().apply {
+                cornerRadius = 20f
+                setColor(Color.parseColor("#9AA5B1"))
+            }
+            setOnClickListener { closeChatPanel() }
+        }
+        closeRow.addView(closeBtn)
+        panel.addView(closeRow)
+
+        root.addView(panel, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT
+        ))
+
+        val chatParams = WindowManager.LayoutParams(
+            (resources.displayMetrics.widthPixels * 0.80).toInt(),
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
+                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+            else
+                WindowManager.LayoutParams.TYPE_PHONE,
+            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            PixelFormat.TRANSLUCENT
+        ).apply {
+            gravity = Gravity.CENTER
+        }
+
+        chatRootView = root
+        windowManager.addView(root, chatParams)
+    }
+
+    private fun closeChatPanel() {
+        val view = chatRootView
+        if (view != null) {
+            try {
+                windowManager.removeView(view)
+            } catch (e: Exception) {}
+        }
+        chatRootView = null
+        isActing = false
+        setImage(idleUri, animate = true)
+    }
+
+    private fun String.replaceLast(old: String, new: String): String {
+        val idx = lastIndexOf(old)
+        return if (idx == -1) this else substring(0, idx) + new + substring(idx + old.length)
+    }
+
+    private fun localReply(lower: String): String = when {
+        listOf("吃", "饭", "饿", "零食").any { it in lower } -> "有好吃的吗？我也要吃！"
+        listOf("睡", "困", "晚安").any { it in lower } -> "晚安……我先趴一会儿～"
+        listOf("笨", "丑", "讨厌", "坏").any { it in lower } -> "哼！不理你了！"
+        listOf("喜欢", "可爱", "好看", "乖", "摸摸").any { it in lower } -> "嘿嘿，好害羞呀～"
+        listOf("开心", "你好", "嗨").any { it in lower } -> "你开心我就开心呀！"
+        else -> dailyLines.random()
+    }
+
+    private fun callAI(urlStr: String, apiKey: String, model: String, userText: String): String {
+        return try {
+            val url = URL(urlStr)
+            val conn = url.openConnection() as HttpURLConnection
+            conn.requestMethod = "POST"
+            conn.setRequestProperty("Content-Type", "application/json")
+            conn.setRequestProperty("Authorization", "Bearer $apiKey")
+            conn.connectTimeout = 15000
+            conn.readTimeout = 30000
+            conn.doOutput = true
+
+            val messages = JSONArray().apply {
+                put(JSONObject().apply {
+                    put("role", "system")
+                    put("content", "你是一个可爱的桌面宠物，名字叫$petName，用简短、温柔、口语化的中文回复，不超过30个字。")
+                })
+                put(JSONObject().apply {
+                    put("role", "user")
+                    put("content", userText)
+                })
+            }
+
+            val body = JSONObject().apply {
+                put("model", model)
+                put("messages", messages)
+                put("temperature", 0.8)
+            }.toString()
+
+            conn.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
+
+            val code = conn.responseCode
+            val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+            val respText = stream?.bufferedReader()?.use { it.readText() } ?: ""
+            conn.disconnect()
+
+            if (code !in 200..299) {
+                return "AI请求失败($code): ${respText.take(80)}"
+            }
+
+            val json = JSONObject(respText)
+            val choices = json.optJSONArray("choices")
+            val content = choices?.optJSONObject(0)
+                ?.optJSONObject("message")
+                ?.optString("content")
+                ?.trim()
+            content?.ifEmpty { null } ?: "我好像没听懂……"
+        } catch (e: Exception) {
+            "网络出错了：${e.message}"
+        }
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        cancelLongPress()
+        handler.removeCallbacksAndMessages(null)
+        closeChatPanel()
+        releaseProjection()
+        bubbleView?.let {
+            try {
+                windowManager.removeView(it)
+            } catch (e: Exception) {}
+        }
+        if (::petView.isInitialized) {
+            windowManager.removeView(petView)
+        }
+    }
+
+    override fun onBind(intent: Intent?): IBinder? = null
+}
