@@ -42,6 +42,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 import kotlin.concurrent.thread
 import kotlin.math.abs
+import kotlin.random.Random
 
 class PetService : Service() {
 
@@ -65,8 +66,11 @@ class PetService : Service() {
     private val handler = Handler(Looper.getMainLooper())
     private var isDragging = false
     private var isActing = false
-    private var autoMoveDir = 1
     private var currentGifUri: String? = null
+
+    // 任意方向移动方向
+    private var moveDx = 1
+    private var moveDy = 1
 
     private var lastClickTime = 0L
     private var clickCount = 0
@@ -330,23 +334,47 @@ class PetService : Service() {
         isActing = false
     }
 
+    // 任意方向移动：每次 tick 都有机会随机换方向，碰到边缘反弹
     private fun startAutoMoveLoop() {
         handler.post(object : Runnable {
             override fun run() {
                 if (!isDragging && !isActing && ::petView.isInitialized) {
                     val screenWidth = resources.displayMetrics.widthPixels
+                    val screenHeight = resources.displayMetrics.heightPixels
                     val petWidth = params.width
-                    val step = (14 * resources.displayMetrics.density).toInt()
+                    val petHeight = params.height
 
-                    params.x += autoMoveDir * step
+                    val stepX = (10 * resources.displayMetrics.density).toInt()
+                    val stepY = (10 * resources.displayMetrics.density).toInt()
+
+                    // 每次 tick 有约 25% 概率改变方向，让它看起来像随意散步
+                    if (Random.nextInt(100) < 25) {
+                        moveDx = if (Random.nextBoolean()) 1 else -1
+                    }
+                    if (Random.nextInt(100) < 25) {
+                        moveDy = if (Random.nextBoolean()) 1 else -1
+                    }
+
+                    params.x += moveDx * stepX
+                    params.y += moveDy * stepY
+
                     if (params.x <= 0) {
                         params.x = 0
-                        autoMoveDir = 1
+                        moveDx = 1
                     }
                     if (params.x >= screenWidth - petWidth) {
                         params.x = screenWidth - petWidth
-                        autoMoveDir = -1
+                        moveDx = -1
                     }
+                    if (params.y <= 0) {
+                        params.y = 0
+                        moveDy = 1
+                    }
+                    if (params.y >= screenHeight - petHeight) {
+                        params.y = screenHeight - petHeight
+                        moveDy = -1
+                    }
+
                     windowManager.updateViewLayout(petView, params)
                     if (walkUri != null) {
                         setImage(walkUri, animate = false)
