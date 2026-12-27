@@ -1,8 +1,11 @@
 package com.pet
 
+import android.app.Activity
+import android.content.Context
 import android.content.Intent
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
+import android.media.projection.MediaProjectionManager
 import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
@@ -29,7 +32,7 @@ class MainActivity : AppCompatActivity() {
         "sleep_uri" to "日常动作2(睡觉)",
         "work_uri" to "日常动作3(工作)",
         "angry_uri" to "生气图",
-        "chat_uri" to "聊天顶部图"
+        "chat_uri" to "聊天背景/顶部图"
     )
 
     private fun cuteButton(textStr: String, onClick: () -> Unit): Button {
@@ -60,6 +63,21 @@ class MainActivity : AppCompatActivity() {
             }
         }
         return { launcher.launch("image/*") }
+    }
+
+    private val mediaProjectionLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK && result.data != null) {
+            val sp = getSharedPreferences("pet", MODE_PRIVATE)
+            sp.edit().putInt("screen_result_code", result.resultCode).apply()
+            // Intent 不能直接存 SharedPreferences，存到全局静态/Service 用
+            ScreenCaptureHolder.resultCode = result.resultCode
+            ScreenCaptureHolder.data = result.data
+            Toast.makeText(this, "屏幕授权成功，长按桌宠即可看屏幕", Toast.LENGTH_SHORT).show()
+        } else {
+            Toast.makeText(this, "屏幕授权已取消", Toast.LENGTH_SHORT).show()
+        }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -162,6 +180,11 @@ class MainActivity : AppCompatActivity() {
             Toast.makeText(this@MainActivity, "AI设置已保存", Toast.LENGTH_SHORT).show()
         })
 
+        layout.addView(cuteButton("开启屏幕捕获授权（看屏幕）") {
+            val mgr = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+            mediaProjectionLauncher.launch(mgr.createScreenCaptureIntent())
+        })
+
         layout.addView(cuteButton("开启悬浮窗权限") {
             startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
         })
@@ -183,4 +206,9 @@ class MainActivity : AppCompatActivity() {
 
         setContentView(scroll)
     }
+}
+
+object ScreenCaptureHolder {
+    var resultCode: Int = 0
+    var data: Intent? = null
 }
