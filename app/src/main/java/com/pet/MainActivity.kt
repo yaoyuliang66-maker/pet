@@ -31,7 +31,7 @@ class MainActivity : AppCompatActivity() {
         "walk_uri" to "走路图",
         "happy_uri" to "点击互动1(开心)",
         "shy_uri" to "点击互动2(害羞)",
-        "surprise_uri" to "移动被点(惊讶)",
+        "surprise_uri" to "被点(惊讶)",
         "eat_uri" to "日常动作1(吃东西)",
         "sleep_uri" to "日常动作2(睡觉)",
         "work_uri" to "日常动作3(工作)",
@@ -45,14 +45,63 @@ class MainActivity : AppCompatActivity() {
             textSize = 14f
             setTextColor(Color.WHITE)
             background = GradientDrawable().apply {
-                cornerRadius = 28f
-                setColor(Color.parseColor("#7EC8E3"))
+                cornerRadius = 32f
+                setColor(Color.parseColor("#F48FB1"))
             }
             setOnClickListener { onClick() }
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { setMargins(0, 8, 0, 8) }
+        }
+    }
+
+    private fun purpleButton(textStr: String, onClick: () -> Unit): Button {
+        return Button(this).apply {
+            text = textStr
+            textSize = 14f
+            setTextColor(Color.WHITE)
+            background = GradientDrawable().apply {
+                cornerRadius = 32f
+                setColor(Color.parseColor("#5E4B8B"))
+            }
+            setOnClickListener { onClick() }
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { setMargins(0, 8, 0, 8) }
+        }
+    }
+
+    private fun cuteInput(hintText: String, value: String, password: Boolean = false): EditText {
+        return EditText(this).apply {
+            hint = hintText
+            setText(value)
+            textSize = 14f
+            setTextColor(Color.WHITE)
+            setHintTextColor(Color.parseColor("#B39DDB"))
+            if (password) {
+                inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+            }
+            background = GradientDrawable().apply {
+                cornerRadius = 20f
+                setColor(Color.parseColor("#2B223A"))
+                setStroke(2, Color.parseColor("#7E57C2"))
+            }
+            setPadding(24, 16, 24, 16)
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
             ).apply { setMargins(0, 10, 0, 10) }
+        }
+    }
+
+    private fun sectionTitle(textStr: String): TextView {
+        return TextView(this).apply {
+            text = textStr
+            textSize = 16f
+            setTextColor(Color.parseColor("#F48FB1"))
+            setPadding(0, 24, 0, 8)
         }
     }
 
@@ -97,18 +146,18 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
 
         val scroll = ScrollView(this)
-        scroll.setBackgroundColor(Color.parseColor("#EAF6FF"))
+        scroll.setBackgroundColor(Color.parseColor("#14101E"))
 
         val layout = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(56, 100, 56, 60)
+            setPadding(48, 80, 48, 80)
         }
         scroll.addView(layout)
 
         val title = TextView(this).apply {
-            text = "🐟 桌酱 🐟"
-            textSize = 24f
-            setTextColor(Color.parseColor("#3B82A6"))
+            text = "桌 酱"
+            textSize = 26f
+            setTextColor(Color.parseColor("#F8BBD0"))
             gravity = Gravity.CENTER
             setPadding(0, 0, 0, 24)
         }
@@ -116,18 +165,9 @@ class MainActivity : AppCompatActivity() {
 
         val sp = getSharedPreferences("pet", MODE_PRIVATE)
 
-        val etName = EditText(this).apply {
-            hint = "给桌宠起个名字"
-            setText(sp.getString("pet_name", "大肥鱼"))
-            setTextColor(Color.parseColor("#2C5D73"))
-            setHintTextColor(Color.parseColor("#8FC1D4"))
-            background = GradientDrawable().apply {
-                cornerRadius = 18f
-                setColor(Color.WHITE)
-                setStroke(2, Color.parseColor("#A8D8EA"))
-            }
-            setPadding(24, 16, 24, 16)
-        }
+        layout.addView(sectionTitle("桌宠设置"))
+
+        val etName = cuteInput("给桌宠起个名字", sp.getString("pet_name", "大肥鱼"))
         layout.addView(etName)
 
         layout.addView(cuteButton("保存名字") {
@@ -136,12 +176,16 @@ class MainActivity : AppCompatActivity() {
             Toast.makeText(this@MainActivity, "名字已保存：$name", Toast.LENGTH_SHORT).show()
         })
 
+        layout.addView(sectionTitle("动作图片"))
+
         for ((key, label) in slots) {
             val picker = registerPicker(key, label)
             layout.addView(cuteButton("选择 $label") { picker() })
         }
 
-        layout.addView(cuteButton("查看上次设置") {
+        layout.addView(sectionTitle("上次记录"))
+
+        layout.addView(purpleButton("查看上次设置") {
             val sb = StringBuilder()
             for ((key, label) in slots) {
                 val uri = sp.getString("last_$key", null)
@@ -156,7 +200,7 @@ class MainActivity : AppCompatActivity() {
                 .show()
         })
 
-        layout.addView(cuteButton("应用上次设置") {
+        layout.addView(purpleButton("应用上次设置") {
             val editor = sp.edit()
             var count = 0
             for ((key, _) in slots) {
@@ -170,47 +214,15 @@ class MainActivity : AppCompatActivity() {
             Toast.makeText(this@MainActivity, "已恢复 $count 个上次选图", Toast.LENGTH_SHORT).show()
         })
 
-        val etApiUrl = EditText(this).apply {
-            hint = "AI接口地址"
-            setText(sp.getString("ai_url", ""))
-            setTextColor(Color.parseColor("#2C5D73"))
-            setHintTextColor(Color.parseColor("#8FC1D4"))
-            background = GradientDrawable().apply {
-                cornerRadius = 18f
-                setColor(Color.WHITE)
-                setStroke(2, Color.parseColor("#A8D8EA"))
-            }
-            setPadding(24, 16, 24, 16)
-        }
+        layout.addView(sectionTitle("AI 设置"))
+
+        val etApiUrl = cuteInput("AI接口地址", sp.getString("ai_url", ""))
         layout.addView(etApiUrl)
 
-        val etApiKey = EditText(this).apply {
-            hint = "API Key"
-            setText(sp.getString("ai_key", ""))
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
-            setTextColor(Color.parseColor("#2C5D73"))
-            setHintTextColor(Color.parseColor("#8FC1D4"))
-            background = GradientDrawable().apply {
-                cornerRadius = 18f
-                setColor(Color.WHITE)
-                setStroke(2, Color.parseColor("#A8D8EA"))
-            }
-            setPadding(24, 16, 24, 16)
-        }
+        val etApiKey = cuteInput("API Key", sp.getString("ai_key", ""), true)
         layout.addView(etApiKey)
 
-        val etModel = EditText(this).apply {
-            hint = "模型名"
-            setText(sp.getString("ai_model", "deepseek-flash"))
-            setTextColor(Color.parseColor("#2C5D73"))
-            setHintTextColor(Color.parseColor("#8FC1D4"))
-            background = GradientDrawable().apply {
-                cornerRadius = 18f
-                setColor(Color.WHITE)
-                setStroke(2, Color.parseColor("#A8D8EA"))
-            }
-            setPadding(24, 16, 24, 16)
-        }
+        val etModel = cuteInput("模型名", sp.getString("ai_model", "deepseek-flash"))
         layout.addView(etModel)
 
         layout.addView(cuteButton("保存 AI 设置") {
@@ -222,12 +234,14 @@ class MainActivity : AppCompatActivity() {
             Toast.makeText(this@MainActivity, "AI设置已保存", Toast.LENGTH_SHORT).show()
         })
 
-        layout.addView(cuteButton("开启屏幕捕获授权（只需一次）") {
+        layout.addView(sectionTitle("权限与启动"))
+
+        layout.addView(purpleButton("开启屏幕捕获授权（只需一次）") {
             val mgr = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
             mediaProjectionLauncher.launch(mgr.createScreenCaptureIntent())
         })
 
-        layout.addView(cuteButton("开启悬浮窗权限") {
+        layout.addView(purpleButton("开启悬浮窗权限") {
             startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
         })
 
@@ -241,7 +255,7 @@ class MainActivity : AppCompatActivity() {
             moveTaskToBack(true)
         })
 
-        layout.addView(cuteButton("停止桌宠") {
+        layout.addView(purpleButton("停止桌宠") {
             stopService(Intent(this@MainActivity, PetService::class.java))
             Toast.makeText(this@MainActivity, "已停止", Toast.LENGTH_SHORT).show()
         })
