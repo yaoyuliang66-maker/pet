@@ -25,7 +25,8 @@ class MainActivity : AppCompatActivity() {
         "eat_uri" to "日常动作1(吃东西)",
         "sleep_uri" to "日常动作2(睡觉)",
         "work_uri" to "日常动作3(工作)",
-        "angry_uri" to "生气图"
+        "angry_uri" to "生气图",
+        "chat_uri" to "聊天专用静态图"
     )
 
     private fun registerPicker(key: String, label: String): () -> Unit {
@@ -83,7 +84,7 @@ class MainActivity : AppCompatActivity() {
 
         val etModel = EditText(this).apply {
             hint = "模型名"
-            setText(sp.getString("ai_model", "deepseek-chat"))
+            setText(sp.getString("ai_model", "deepseek-flash"))
         }
         layout.addView(etModel)
 
@@ -93,7 +94,7 @@ class MainActivity : AppCompatActivity() {
                 sp.edit()
                     .putString("ai_url", etApiUrl.text.toString().trim())
                     .putString("ai_key", etApiKey.text.toString().trim())
-                    .putString("ai_model", etModel.text.toString().trim().ifEmpty { "deepseek-chat" })
+                    .putString("ai_model", etModel.text.toString().trim().ifEmpty { "deepseek-flash" })
                     .apply()
                 Toast.makeText(this@MainActivity, "AI设置已保存", Toast.LENGTH_SHORT).show()
             }
