@@ -1,6 +1,5 @@
 package com.pet
 
-import android.app.AlertDialog
 import android.app.Service
 import android.content.Intent
 import android.graphics.Color
@@ -15,6 +14,7 @@ import android.text.InputType
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.WindowManager
+import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -43,6 +43,7 @@ class PetService : Service() {
     private var sleepUri: String? = null
     private var workUri: String? = null
     private var angryUri: String? = null
+    private var chatUri: String? = null
 
     private val handler = Handler(Looper.getMainLooper())
     private var isDragging = false
@@ -50,13 +51,13 @@ class PetService : Service() {
     private var autoMoveDir = 1
     private var currentGifUri: String? = null
 
-    // 双击判定
     private var lastClickTime = 0L
     private var clickCount = 0
     private val doubleClickDelay = 320L
 
-    // 悬浮气泡
     private var bubbleView: TextView? = null
+    private var chatPanel: LinearLayout? = null
+    private var chatParams: WindowManager.LayoutParams? = null
 
     private val dailyLines = listOf(
         "累了就歇会儿吧～",
@@ -92,6 +93,7 @@ class PetService : Service() {
         sleepUri = sp.getString("sleep_uri", null)
         workUri = sp.getString("work_uri", null)
         angryUri = sp.getString("angry_uri", null)
+        chatUri = sp.getString("chat_uri", null)
     }
 
     private fun setImage(uri: String?, animate: Boolean = false) {
@@ -186,9 +188,8 @@ class PetService : Service() {
 
         handler.postDelayed({
             if (clickCount >= 2) {
-                // 双击聊天
                 clickCount = 0
-                openChatDialog()
+                openChatPanel()
             } else if (clickCount == 1) {
                 clickCount = 0
                 singleClickAction()
@@ -197,7 +198,6 @@ class PetService : Service() {
     }
 
     private fun singleClickAction() {
-        // 如果正在做日常动作/走路，优先播放惊讶
         val actingNow = isActing
         val candidates = if (actingNow) {
             listOfNotNull(surpriseUri, happyUri, shyUri)
@@ -239,7 +239,6 @@ class PetService : Service() {
                     if (::petView.isInitialized) {
                         windowManager.updateViewLayout(petView, params)
                     }
-                    // 移动时显示走路图
                     if (walkUri != null) {
                         setImage(walkUri, animate = false)
                     }
@@ -268,7 +267,6 @@ class PetService : Service() {
                     if (dailyActions.isNotEmpty()) {
                         playTempAction(dailyActions.random(), 4000)
                     }
-                    // 回到待机
                     handler.postDelayed({
                         if (!isActing && !isDragging) {
                             setImage(idleUri, animate = true)
@@ -290,11 +288,12 @@ class PetService : Service() {
             val tv = TextView(this).apply {
                 this.text = text
                 textSize = 13f
-                setTextColor(Color.WHITE)
-                setPadding(28, 16, 28, 16)
+                setTextColor(Color.parseColor("#4A3B5C"))
+                setPadding(32, 18, 32, 18)
                 background = GradientDrawable().apply {
-                    cornerRadius = 26f
-                    setColor(Color.argb(210, 40, 40, 40))
+                    cornerRadius = 30f
+                    setColor(Color.parseColor("#FFF0F6"))
+                    setStroke(2, Color.parseColor("#FFB6D9"))
                 }
             }
 
@@ -326,46 +325,64 @@ class PetService : Service() {
         }
     }
 
-    // ===== 聊天窗口 =====
-    private fun openChatDialog() {
+    // ===== 悬浮聊天面板（不依赖 AlertDialog） =====
+    private fun openChatPanel() {
+        if (chatPanel != null) return
         isActing = true
+
+        if (chatUri != null) {
+            setImage(chatUri, animate = false)
+        }
+
         val history = StringBuilder()
         val scrollView = ScrollView(this)
-        val container = LinearLayout(this).apply {
+        val panel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(48, 32, 48, 16)
+            setPadding(36, 28, 36, 28)
+            background = GradientDrawable().apply {
+                cornerRadius = 36f
+                setColor(Color.parseColor("#FFF7FB"))
+                setStroke(3, Color.parseColor("#FFB6D9"))
+            }
         }
+
+        val title = TextView(this).apply {
+            text = "♡ 和桌宠聊天 ♡"
+            textSize = 17f
+            setTextColor(Color.parseColor("#6B4A7A"))
+            setPadding(0, 0, 0, 16)
+        }
+        panel.addView(title)
+
         val chatText = TextView(this).apply {
             textSize = 14f
-            setTextColor(Color.BLACK)
-            setPadding(0, 0, 0, 24)
+            setTextColor(Color.parseColor("#4A3B5C"))
+            setPadding(0, 0, 0, 20)
         }
-        container.addView(chatText)
+        panel.addView(chatText)
 
         val input = EditText(this).apply {
             hint = "和它说点什么..."
             inputType = InputType.TYPE_CLASS_TEXT
+            setTextColor(Color.parseColor("#4A3B5C"))
+            setHintTextColor(Color.parseColor("#B99AC8"))
         }
-        container.addView(input)
-        scrollView.addView(container)
+        panel.addView(input)
 
-        val dialog = AlertDialog.Builder(this)
-            .setTitle("和桌宠聊天")
-            .setView(scrollView)
-            .setPositiveButton("发送", null)
-            .setNegativeButton("关闭", null)
-            .create()
+        val buttonRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(0, 16, 0, 0)
+        }
 
-        dialog.setOnShowListener {
-            val sendBtn = dialog.getButton(AlertDialog.BUTTON_POSITIVE)
-            sendBtn.setOnClickListener {
+        val sendBtn = Button(this).apply {
+            text = "发送"
+            setOnClickListener {
                 val text = input.text.toString().trim()
                 if (text.isEmpty()) return@setOnClickListener
                 input.setText("")
                 history.append("你：$text\n")
                 chatText.text = history.toString()
 
-                // 关键词表情
                 val lower = text.lowercase()
                 val keywordGif: String? = when {
                     listOf("吃", "饭", "饿", "零食").any { it in lower } -> eatUri
@@ -375,12 +392,11 @@ class PetService : Service() {
                     listOf("开心", "你好", "嗨").any { it in lower } -> happyUri
                     else -> null
                 }
-                if (keywordGif != null) setImage(keywordGif, animate = true)
 
                 val sp = getSharedPreferences("pet", MODE_PRIVATE)
                 val aiUrl = sp.getString("ai_url", "")?.trim().orEmpty()
                 val aiKey = sp.getString("ai_key", "")?.trim().orEmpty()
-                val aiModel = sp.getString("ai_model", "deepseek-chat")?.trim().orEmpty()
+                val aiModel = sp.getString("ai_model", "deepseek-flash")?.trim().orEmpty()
 
                 if (aiUrl.isNotEmpty() && aiKey.isNotEmpty()) {
                     history.append("桌宠：思考中...\n")
@@ -388,7 +404,6 @@ class PetService : Service() {
                     thread {
                         val reply = callAI(aiUrl, aiKey, aiModel, text)
                         handler.post {
-                            // 替换最后一行思考中
                             val current = history.toString()
                             val replaced = current.replaceLast("桌宠：思考中...", "桌宠：$reply")
                             history.setLength(0)
@@ -396,7 +411,7 @@ class PetService : Service() {
                             chatText.text = history.toString()
                             scrollView.post { scrollView.fullScroll(ScrollView.FOCUS_DOWN) }
                             if (keywordGif != null) {
-                                setImage(idleUri, animate = true)
+                                setImage(keywordGif, animate = true)
                             }
                         }
                     }
@@ -409,11 +424,55 @@ class PetService : Service() {
             }
         }
 
-        dialog.setOnDismissListener {
-            isActing = false
-            setImage(idleUri, animate = true)
+        val closeBtn = Button(this).apply {
+            text = "关闭"
+            setOnClickListener { closeChatPanel() }
         }
-        dialog.show()
+
+        val lp = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        buttonRow.addView(sendBtn, lp)
+        buttonRow.addView(closeBtn, lp)
+        panel.addView(buttonRow)
+
+        scrollView.addView(panel)
+
+        chatParams = WindowManager.LayoutParams(
+            (resources.displayMetrics.widthPixels * 0.86).toInt(),
+            (resources.displayMetrics.heightPixels * 0.52).toInt(),
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
+                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+            else
+                WindowManager.LayoutParams.TYPE_PHONE,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                    or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            PixelFormat.TRANSLUCENT
+        ).apply {
+            gravity = Gravity.CENTER
+        }
+
+        // 重点：聊天面板需要能输入，所以要移除 NOT_FOCUSABLE，否则键盘弹不出来
+        chatParams!!.flags = WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+
+        chatPanel = panel
+        windowManager.addView(scrollView, chatParams)
+        chatPanel = panel
+        // 记录 scrollView 以便关闭时移除
+        chatScrollView = scrollView
+    }
+
+    private var chatScrollView: ScrollView? = null
+
+    private fun closeChatPanel() {
+        val view = chatScrollView
+        if (view != null) {
+            try {
+                windowManager.removeView(view)
+            } catch (e: Exception) {}
+        }
+        chatScrollView = null
+        chatPanel = null
+        isActing = false
+        setImage(idleUri, animate = true)
     }
 
     private fun String.replaceLast(old: String, new: String): String {
@@ -484,6 +543,7 @@ class PetService : Service() {
     override fun onDestroy() {
         super.onDestroy()
         handler.removeCallbacksAndMessages(null)
+        closeChatPanel()
         bubbleView?.let {
             try {
                 windowManager.removeView(it)
