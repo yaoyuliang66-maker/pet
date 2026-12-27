@@ -595,10 +595,29 @@ class PetService : Service() {
         val aiKey = sp.getString("ai_key", "")?.trim().orEmpty()
         val aiModel = sp.getString("ai_model", "deepseek-flash")?.trim().orEmpty()
 
-        val prompt = "这是我手机屏幕上的文字内容：\n$screenText\n请你用桌宠的口吻，简短吐槽或解读一下我现在在看什么。"
+        val historyTail = chatHistory.toString().takeLast(300)
+        val angles = listOf(
+            "吐槽群友在聊什么",
+            "像一个傲娇桌宠一样评价屏幕内容",
+            "关心主人是不是在摸鱼",
+            "用可爱又欠揍的语气点评",
+            "假装看懂了图片内容然后玩梗"
+        )
+        val angle = angles.random()
+
+        val prompt = """
+            这是我手机屏幕上的文字内容：
+            $screenText
+
+            之前的聊天片段（不要重复上一次的说法）：
+            $historyTail
+
+            这次请你用桌宠口吻，从“$angle”这个角度，简短吐槽或解读我现在在看什么。
+            要求：不超过30个字，不要重复你之前说过的句子。
+        """.trimIndent()
 
         if (aiUrl.isEmpty() || aiKey.isEmpty()) {
-            chatHistory.append("你（看屏幕）：\n桌宠：屏幕内容大概是：$screenText\n")
+            chatHistory.append("你（看屏幕）：\n桌宠：屏幕内容大概是：${screenText.take(40)}\n")
             saveHistory()
             showBubble("屏幕内容：${screenText.take(40)}")
             resumeMove()
@@ -629,21 +648,4 @@ class PetService : Service() {
             orientation = LinearLayout.VERTICAL
             setPadding(28, 20, 28, 20)
             background = GradientDrawable().apply {
-                cornerRadius = 28f
-                setColor(Color.parseColor("#E6FFFFFF"))
-                setStroke(2, Color.parseColor("#D0D7DE"))
-            }
-        }
-        if (chatUri != null) {
-            try {
-                val inputStream = contentResolver.openInputStream(Uri.parse(chatUri))
-                val drawable = BitmapDrawable(resources, android.graphics.BitmapFactory.decodeStream(inputStream))
-                inputStream?.close()
-                panel.background = drawable
-            } catch (e: Exception) {}
-        }
-
-        val bar = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding
+                cornerRadius
