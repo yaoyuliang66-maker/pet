@@ -13,6 +13,7 @@ import android.graphics.PixelFormat
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.GradientDrawable
 import android.hardware.display.DisplayManager
+import android.hardware.display.VirtualDisplay
 import android.media.ImageReader
 import android.media.projection.MediaProjection
 import android.media.projection.MediaProjectionManager
@@ -27,7 +28,6 @@ import android.view.MotionEvent
 import android.view.WindowManager
 import android.widget.Button
 import android.widget.EditText
-import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -69,17 +69,20 @@ class PetService : Service() {
 
     private var lastClickTime = 0L
     private var clickCount = 0
-    private val doubleClickDelay = 320L
+    private val doubleClickDelay = 300L
 
     private var bubbleView: LinearLayout? = null
     private var chatRootView: LinearLayout? = null
-    private var topImageView: ImageView? = null
 
     private var longPressTriggered = false
-    private val longPressDelay = 650L
+    private var longPressRunnable: Runnable? = null
+    private val longPressDelay = 850L
 
     private val chatHistory = StringBuilder()
+
     private var mediaProjection: MediaProjection? = null
+    private var virtualDisplay: VirtualDisplay? = null
+    private var imageReader: ImageReader? = null
 
     private val dailyLines = listOf(
         "累了就歇会儿吧～",
@@ -101,7 +104,7 @@ class PetService : Service() {
         loadUris()
         loadHistory()
         addPetView()
-        startAutoMove()
+        startAutoMoveLoop()
         startRandomBubble()
         startIdleCycle()
     }
@@ -176,6 +179,11 @@ class PetService : Service() {
         } catch (e: Exception) {}
     }
 
+    private fun cancelLongPress() {
+        longPressRunnable?.let { handler.removeCallbacks(it) }
+        longPressRunnable = null
+    }
+
     private fun addPetView() {
         petView = GifImageView(this)
         setImage(idleUri)
@@ -209,21 +217,23 @@ class PetService : Service() {
                     initialTouchY = event.rawY
                     isDragging = false
                     longPressTriggered = false
+                    cancelLongPress()
 
-                    handler.postDelayed({
+                    longPressRunnable = Runnable {
                         if (!isDragging && !longPressTriggered) {
                             longPressTriggered = true
                             onLongPressLookScreen()
                         }
-                    }, longPressDelay)
+                    }
+                    handler.postDelayed(longPressRunnable!!, longPressDelay)
                     true
                 }
                 MotionEvent.ACTION_MOVE -> {
                     val dx = event.rawX - initialTouchX
                     val dy = event.rawY - initialTouchY
-                    if (abs(dx) > 10 || abs(dy) > 10) isDragging = true
-                    if (isDragging) {
-                        longPressTriggered = true
+                    if (abs(dx) > 10 || abs(dy) > 10) {
+                        isDragging = true
+                        cancelLongPress()
                         params.x = initialX + dx.toInt()
                         params.y = initialY + dy.toInt()
                         windowManager.updateViewLayout(petView, params)
@@ -231,10 +241,12 @@ class PetService : Service() {
                     true
                 }
                 MotionEvent.ACTION_UP -> {
+                    cancelLongPress()
                     if (!isDragging && !longPressTriggered) handleClick()
                     true
                 }
                 MotionEvent.ACTION_CANCEL -> {
+                    cancelLongPress()
                     longPressTriggered = true
                     true
                 }
@@ -291,33 +303,33 @@ class PetService : Service() {
         }, duration)
     }
 
-    private fun startAutoMove() {
-        handler.postDelayed(object : Runnable {
+    private fun startAutoMoveLoop() {
+        handler.post(object : Runnable {
             override fun run() {
-                if (!isDragging && !isActing) {
+                if (!isDragging && !isActing && ::petView.isInitialized) {
                     val screenWidth = resources.displayMetrics.widthPixels
                     val petWidth = params.width
                     val step = (14 * resources.displayMetrics.density).toInt()
 
                     params.x += autoMoveDir * step
-                    if (params.x < 0) {
+                    if (params.x <= 0) {
                         params.x = 0
                         autoMoveDir = 1
                     }
-                    if (params.x > screenWidth - petWidth) {
+                    if (params.x >= screenWidth - petWidth) {
                         params.x = screenWidth - petWidth
                         autoMoveDir = -1
                     }
-                    if (::petView.isInitialized) {
-                        windowManager.updateViewLayout(petView, params)
-                    }
+                    windowManager.updateViewLayout(petView, params)
                     if (walkUri != null) {
                         setImage(walkUri, animate = false)
+                    } else if (idleUri != null) {
+                        setImage(idleUri, animate = false)
                     }
                 }
                 handler.postDelayed(this, 1200)
             }
-        }, 2000)
+        })
     }
 
     private fun startRandomBubble() {
@@ -407,48 +419,31 @@ class PetService : Service() {
         }
     }
 
-    private fun onLongPressLookScreen() {
+    private fun ensureScreenCaptureReady(): Boolean {
+        if (mediaProjection != null && imageReader != null) return true
+
         val data = ScreenCaptureHolder.data
         val code = ScreenCaptureHolder.resultCode
-        if (data == null || code == 0) {
-            showBubble("先点主界面的“开启屏幕捕获授权”哦")
-            openChatPanel()
-            return
-        }
+        if (data == null || code == 0) return false
 
-        try {
-            val mgr = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
-            if (mediaProjection != null) {
-                mediaProjection?.stop()
-                mediaProjection = null
-            }
-            mediaProjection = mgr.getMediaProjection(code, data)
-            captureScreenThenAnalyze()
-        } catch (e: Exception) {
-            showBubble("屏幕捕获失败：${e.message}")
-        }
-    }
+        val mgr = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+        val projection = mgr.getMediaProjection(code, data) ?: return false
 
-    private fun captureScreenThenAnalyze() {
         val metrics = resources.displayMetrics
         val w = metrics.widthPixels
         val h = metrics.heightPixels
         val density = metrics.densityDpi
 
-        val reader = ImageReader.newInstance(w, h, PixelFormat.RGBA_8888, 1)
-        val projection = mediaProjection ?: return
-
+        val reader = ImageReader.newInstance(w, h, PixelFormat.RGBA_8888, 2)
         val callback = object : MediaProjection.Callback() {
             override fun onStop() {
                 super.onStop()
-                try {
-                    reader.close()
-                } catch (e: Exception) {}
+                releaseProjection()
             }
         }
         projection.registerCallback(callback, handler)
 
-        val virtualDisplay = projection.createVirtualDisplay(
+        val display = projection.createVirtualDisplay(
             "pet_screen",
             w, h, density,
             DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
@@ -456,40 +451,70 @@ class PetService : Service() {
             null, handler
         )
 
-        handler.postDelayed({
-            try {
-                val image = reader.acquireLatestImage()
-                if (image != null) {
-                    val plane = image.planes[0]
-                    val buffer = plane.buffer
-                    val rowStride = plane.rowStride
-                    val pixelStride = plane.pixelStride
-                    val rowPadding = rowStride - pixelStride * w
-                    val bitmap = Bitmap.createBitmap(
-                        w + rowPadding / pixelStride,
-                        h,
-                        Bitmap.Config.ARGB_8888
-                    )
-                    bitmap.copyPixelsFromBuffer(buffer)
-                    image.close()
+        mediaProjection = projection
+        imageReader = reader
+        virtualDisplay = display
+        return true
+    }
 
-                    val cropped = Bitmap.createBitmap(bitmap, 0, 0, w, h)
-                    analyzeBitmap(cropped)
-                } else {
-                    showBubble("没抓到屏幕画面")
-                }
-            } catch (e: Exception) {
-                showBubble("截图失败：${e.message}")
-            } finally {
-                try {
-                    virtualDisplay.release()
-                } catch (e: Exception) {}
-            }
-        }, 600)
+    private fun releaseProjection() {
+        try { virtualDisplay?.release() } catch (e: Exception) {}
+        virtualDisplay = null
+        try { imageReader?.close() } catch (e: Exception) {}
+        imageReader = null
+        try { mediaProjection?.stop() } catch (e: Exception) {}
+        mediaProjection = null
+    }
+
+    private fun onLongPressLookScreen() {
+        if (!ensureScreenCaptureReady()) {
+            showBubble("先点主界面的“开启屏幕捕获授权（只需一次）”")
+            return
+        }
+
+        showBubble("我看一下屏幕……")
+        handler.postDelayed({ captureLatestFrameAndAnalyze() }, 350)
+    }
+
+    private fun captureLatestFrameAndAnalyze() {
+        val reader = imageReader ?: return
+        val image = try {
+            reader.acquireLatestImage()
+        } catch (e: Exception) {
+            null
+        }
+
+        if (image == null) {
+            showBubble("没抓到屏幕画面")
+            return
+        }
+
+        try {
+            val metrics = resources.displayMetrics
+            val w = metrics.widthPixels
+            val h = metrics.heightPixels
+
+            val plane = image.planes[0]
+            val buffer = plane.buffer
+            val rowStride = plane.rowStride
+            val pixelStride = plane.pixelStride
+            val rowPadding = rowStride - pixelStride * w
+            val bitmap = Bitmap.createBitmap(
+                w + rowPadding / pixelStride,
+                h,
+                Bitmap.Config.ARGB_8888
+            )
+            bitmap.copyPixelsFromBuffer(buffer)
+            val cropped = Bitmap.createBitmap(bitmap, 0, 0, w, h)
+            image.close()
+            analyzeBitmap(cropped)
+        } catch (e: Exception) {
+            try { image.close() } catch (e2: Exception) {}
+            showBubble("截图失败：${e.message}")
+        }
     }
 
     private fun analyzeBitmap(bitmap: Bitmap) {
-        showBubble("我看一下屏幕……")
         val recognizer = TextRecognition.getClient(ChineseTextRecognizerOptions.Builder().build())
         val image = InputImage.fromBitmap(bitmap, 0)
         recognizer.process(image)
@@ -536,29 +561,6 @@ class PetService : Service() {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
         }
-
-        val topImage = ImageView(this).apply {
-            val target = chatUri ?: idleUri
-            if (target != null) {
-                try {
-                    setImageURI(Uri.parse(target))
-                } catch (e: Exception) {
-                    try {
-                        setImageURI(Uri.parse(idleUri))
-                    } catch (e2: Exception) {
-                        setImageResource(android.R.drawable.ic_menu_gallery)
-                    }
-                }
-            }
-            adjustViewBounds = true
-            scaleType = ImageView.ScaleType.FIT_CENTER
-            val h = (130 * resources.displayMetrics.density).toInt()
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, h
-            ).apply { setMargins(0, 0, 0, 10) }
-        }
-        topImageView = topImage
-        root.addView(topImage)
 
         val panel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -683,153 +685,4 @@ class PetService : Service() {
                             chatText.text = chatHistory.toString()
                             saveHistory()
                             scrollView.post { scrollView.fullScroll(ScrollView.FOCUS_DOWN) }
-                            if (keywordGif != null) setImage(keywordGif, animate = true)
-                        }
-                    }
-                } else {
-                    val reply = localReply(lower)
-                    chatHistory.append("${petName}：$reply\n")
-                    chatText.text = chatHistory.toString()
-                    saveHistory()
-                }
-                scrollView.post { scrollView.fullScroll(ScrollView.FOCUS_DOWN) }
-            }
-        }
-        inputRow.addView(sendBtn)
-        panel.addView(inputRow)
-
-        val closeRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.END
-            setPadding(0, 10, 0, 0)
-        }
-        val closeBtn = Button(this).apply {
-            text = "关闭"
-            textSize = 12f
-            setTextColor(Color.WHITE)
-            background = GradientDrawable().apply {
-                cornerRadius = 20f
-                setColor(Color.parseColor("#9AA5B1"))
-            }
-            setOnClickListener { closeChatPanel() }
-        }
-        closeRow.addView(closeBtn)
-        panel.addView(closeRow)
-
-        root.addView(panel, LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT,
-            LinearLayout.LayoutParams.WRAP_CONTENT
-        ))
-
-        val chatParams = WindowManager.LayoutParams(
-            (resources.displayMetrics.widthPixels * 0.80).toInt(),
-            WindowManager.LayoutParams.WRAP_CONTENT,
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
-                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
-            else
-                WindowManager.LayoutParams.TYPE_PHONE,
-            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
-            PixelFormat.TRANSLUCENT
-        ).apply {
-            gravity = Gravity.CENTER
-        }
-
-        chatRootView = root
-        windowManager.addView(root, chatParams)
-    }
-
-    private fun closeChatPanel() {
-        val view = chatRootView
-        if (view != null) {
-            try {
-                windowManager.removeView(view)
-            } catch (e: Exception) {}
-        }
-        chatRootView = null
-        topImageView = null
-        isActing = false
-        setImage(idleUri, animate = true)
-    }
-
-    private fun String.replaceLast(old: String, new: String): String {
-        val idx = lastIndexOf(old)
-        return if (idx == -1) this else substring(0, idx) + new + substring(idx + old.length)
-    }
-
-    private fun localReply(lower: String): String = when {
-        listOf("吃", "饭", "饿", "零食").any { it in lower } -> "有好吃的吗？我也要吃！"
-        listOf("睡", "困", "晚安").any { it in lower } -> "晚安……我先趴一会儿～"
-        listOf("笨", "丑", "讨厌", "坏").any { it in lower } -> "哼！不理你了！"
-        listOf("喜欢", "可爱", "好看", "乖", "摸摸").any { it in lower } -> "嘿嘿，好害羞呀～"
-        listOf("开心", "你好", "嗨").any { it in lower } -> "你开心我就开心呀！"
-        else -> dailyLines.random()
-    }
-
-    private fun callAI(urlStr: String, apiKey: String, model: String, userText: String): String {
-        return try {
-            val url = URL(urlStr)
-            val conn = url.openConnection() as HttpURLConnection
-            conn.requestMethod = "POST"
-            conn.setRequestProperty("Content-Type", "application/json")
-            conn.setRequestProperty("Authorization", "Bearer $apiKey")
-            conn.connectTimeout = 15000
-            conn.readTimeout = 30000
-            conn.doOutput = true
-
-            val messages = JSONArray().apply {
-                put(JSONObject().apply {
-                    put("role", "system")
-                    put("content", "你是一个可爱的桌面宠物，名字叫$petName，用简短、温柔、口语化的中文回复，不超过30个字。")
-                })
-                put(JSONObject().apply {
-                    put("role", "user")
-                    put("content", userText)
-                })
-            }
-
-            val body = JSONObject().apply {
-                put("model", model)
-                put("messages", messages)
-                put("temperature", 0.8)
-            }.toString()
-
-            conn.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
-
-            val code = conn.responseCode
-            val stream = if (code in 200..299) conn.inputStream else conn.errorStream
-            val respText = stream?.bufferedReader()?.use { it.readText() } ?: ""
-            conn.disconnect()
-
-            if (code !in 200..299) {
-                return "AI请求失败($code): ${respText.take(80)}"
-            }
-
-            val json = JSONObject(respText)
-            val choices = json.optJSONArray("choices")
-            val content = choices?.optJSONObject(0)
-                ?.optJSONObject("message")
-                ?.optString("content")
-                ?.trim()
-            content?.ifEmpty { null } ?: "我好像没听懂……"
-        } catch (e: Exception) {
-            "网络出错了：${e.message}"
-        }
-    }
-
-    override fun onDestroy() {
-        super.onDestroy()
-        handler.removeCallbacksAndMessages(null)
-        closeChatPanel()
-        mediaProjection?.stop()
-        bubbleView?.let {
-            try {
-                windowManager.removeView(it)
-            } catch (e: Exception) {}
-        }
-        if (::petView.isInitialized) {
-            windowManager.removeView(petView)
-        }
-    }
-
-    override fun onBind(intent: Intent?): IBinder? = null
-}
+                            if (keywordGif != null) setImage(keyword
