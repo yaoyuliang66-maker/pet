@@ -192,6 +192,25 @@ class MainActivity : AppCompatActivity() {
             })
         }
 
+        val moveSpeed = sp.getInt("move_speed", 10)
+        layout.addView(TextView(this).apply {
+            text = "当前走动速度：${moveSpeed}"
+            setTextColor(Color.parseColor("#D1C4E9"))
+            setPadding(0, 12, 0, 4)
+        })
+
+        for (speed in listOf(6, 10, 14, 18)) {
+            layout.addView(purpleButton("设置走动速度 ${speed}") {
+                sp.edit().putInt("move_speed", speed).apply()
+                Toast.makeText(this@MainActivity, "速度已设为 ${speed}", Toast.LENGTH_SHORT).show()
+            })
+        }
+
+        layout.addView(purpleButton("重置桌宠位置") {
+            sp.edit().putInt("pet_x", 100).putInt("pet_y", 500).apply()
+            Toast.makeText(this@MainActivity, "位置已重置，重启桌宠生效", Toast.LENGTH_SHORT).show()
+        })
+
         layout.addView(sectionTitle("动作图片"))
 
         for ((key, label) in slots) {
