@@ -39,6 +39,8 @@ class MainActivity : AppCompatActivity() {
         "chat_uri" to "聊天背景图"
     )
 
+    private val sizes = listOf(80, 100, 120, 140)
+
     private fun cuteButton(textStr: String, onClick: () -> Unit): Button {
         return Button(this).apply {
             text = textStr
@@ -176,6 +178,20 @@ class MainActivity : AppCompatActivity() {
             Toast.makeText(this@MainActivity, "名字已保存：$name", Toast.LENGTH_SHORT).show()
         })
 
+        val currentSize = sp.getInt("pet_size", 110)
+        layout.addView(TextView(this).apply {
+            text = "当前桌宠大小：${currentSize}dp"
+            setTextColor(Color.parseColor("#D1C4E9"))
+            setPadding(0, 12, 0, 4)
+        })
+
+        for (s in sizes) {
+            layout.addView(purpleButton("设置大小 ${s}dp") {
+                sp.edit().putInt("pet_size", s).apply()
+                Toast.makeText(this@MainActivity, "大小已设为 ${s}dp，重启桌宠生效", Toast.LENGTH_SHORT).show()
+            })
+        }
+
         layout.addView(sectionTitle("动作图片"))
 
         for ((key, label) in slots) {
@@ -232,6 +248,11 @@ class MainActivity : AppCompatActivity() {
                 .putString("ai_model", etModel.text.toString().trim().ifEmpty { "deepseek-flash" })
                 .apply()
             Toast.makeText(this@MainActivity, "AI设置已保存", Toast.LENGTH_SHORT).show()
+        })
+
+        layout.addView(cuteButton("清空聊天记录") {
+            sp.edit().putString("chat_history", "").apply()
+            Toast.makeText(this@MainActivity, "聊天记录已清空", Toast.LENGTH_SHORT).show()
         })
 
         layout.addView(sectionTitle("权限与启动"))
