@@ -571,7 +571,6 @@ class PetService : Service() {
             return
         }
 
-        // 看屏幕专用动画
         if (lookUri != null) {
             setImage(lookUri, animate = true)
         }
@@ -671,6 +670,31 @@ class PetService : Service() {
         }
     }
 
+    private fun addMessageBubble(container: LinearLayout, text: String, isUser: Boolean) {
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = if (isUser) Gravity.END else Gravity.START
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { setMargins(0, 6, 0, 6) }
+        }
+
+        val tv = TextView(this).apply {
+            this.text = text
+            textSize = 14f
+            setTextColor(if (isUser) Color.WHITE else Color.parseColor("#333333"))
+            setPadding(24, 14, 24, 14)
+            background = GradientDrawable().apply {
+                cornerRadius = 22f
+                setColor(if (isUser) Color.parseColor("#4A90E2") else Color.parseColor("#F2F4F7"))
+            }
+            maxWidth = (resources.displayMetrics.widthPixels * 0.60).toInt()
+        }
+        row.addView(tv)
+        container.addView(row)
+    }
+
     private fun openChatPanel() {
         if (chatRootView != null) return
         isActing = true
@@ -722,16 +746,27 @@ class PetService : Service() {
         panel.addView(bar)
 
         val scrollView = ScrollView(this)
-        val chatText = TextView(this)
-        chatText.textSize = 14f
-        chatText.setTextColor(Color.parseColor("#333333"))
-        chatText.setPadding(6, 14, 6, 14)
-        chatText.minHeight = (60 * resources.displayMetrics.density).toInt()
-        chatText.text = chatHistory.toString()
-        scrollView.addView(chatText)
+        val messageContainer = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(10, 10, 10, 10)
+        }
+        scrollView.addView(messageContainer)
+
+        // 渲染已有聊天记录（按行解析）
+        val lines = chatHistory.toString().split("\n").filter { it.isNotBlank() }
+        for (line in lines) {
+            if (line.startsWith("你：") || line.startsWith("你（看屏幕）：")) {
+                addMessageBubble(messageContainer, line.removePrefix("你：").removePrefix("你（看屏幕）："), true)
+            } else if (line.startsWith("${petName}：")) {
+                addMessageBubble(messageContainer, line.removePrefix("${petName}："), false)
+            } else {
+                addMessageBubble(messageContainer, line, false)
+            }
+        }
+
         panel.addView(scrollView, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT,
-            (140 * resources.displayMetrics.density).toInt()
+            (160 * resources.displayMetrics.density).toInt()
         ))
 
         val inputRow = LinearLayout(this).apply {
@@ -772,8 +807,9 @@ class PetService : Service() {
                 if (text.isEmpty()) return@setOnClickListener
                 input.setText("")
                 chatHistory.append("你：$text\n")
-                chatText.text = chatHistory.toString()
                 saveHistory()
+                addMessageBubble(messageContainer, text, true)
+                scrollView.post { scrollView.fullScroll(ScrollView.FOCUS_DOWN) }
 
                 val lower = text.lowercase()
                 val keywordGif: String? = when {
@@ -791,17 +827,18 @@ class PetService : Service() {
                 val aiModel = sp.getString("ai_model", "deepseek-flash")?.trim().orEmpty()
 
                 if (aiUrl.isNotEmpty() && aiKey.isNotEmpty()) {
-                    chatHistory.append("${petName}：思考中...\n")
-                    chatText.text = chatHistory.toString()
+                    addMessageBubble(messageContainer, "思考中...", false)
+                    scrollView.post { scrollView.fullScroll(ScrollView.FOCUS_DOWN) }
                     thread {
                         val reply = callAI(aiUrl, aiKey, aiModel, text)
                         handler.post {
-                            val current = chatHistory.toString()
-                            val replaced = current.replaceLast("${petName}：思考中...", "${petName}：$reply")
-                            chatHistory.setLength(0)
-                            chatHistory.append(replaced)
-                            chatText.text = chatHistory.toString()
+                            // 移除“思考中”气泡（最后一个）
+                            if (messageContainer.childCount > 0) {
+                                messageContainer.removeViewAt(messageContainer.childCount - 1)
+                            }
+                            chatHistory.append("${petName}：$reply\n")
                             saveHistory()
+                            addMessageBubble(messageContainer, reply, false)
                             scrollView.post { scrollView.fullScroll(ScrollView.FOCUS_DOWN) }
                             if (keywordGif != null) setImage(keywordGif, animate = true)
                         }
@@ -809,8 +846,8 @@ class PetService : Service() {
                 } else {
                     val reply = localReply(lower)
                     chatHistory.append("${petName}：$reply\n")
-                    chatText.text = chatHistory.toString()
                     saveHistory()
+                    addMessageBubble(messageContainer, reply, false)
                 }
                 scrollView.post { scrollView.fullScroll(ScrollView.FOCUS_DOWN) }
             }
@@ -868,11 +905,6 @@ class PetService : Service() {
         chatRootView = null
         resumeMove()
         setImage(idleUri, animate = true)
-    }
-
-    private fun String.replaceLast(old: String, new: String): String {
-        val idx = lastIndexOf(old)
-        return if (idx == -1) this else substring(0, idx) + new + substring(idx + old.length)
     }
 
     private fun localReply(lower: String): String = when {
