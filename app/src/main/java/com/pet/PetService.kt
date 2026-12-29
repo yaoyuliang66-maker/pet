@@ -60,6 +60,7 @@ class PetService : Service() {
     private var workUri: String? = null
     private var angryUri: String? = null
     private var chatUri: String? = null
+    private var lookUri: String? = null
     private var petName: String = "大肥鱼"
     private var petSizeDp: Int = 110
     private var moveSpeed: Int = 10
@@ -69,7 +70,6 @@ class PetService : Service() {
     private var isActing = false
     private var currentGifUri: String? = null
 
-    // 平滑移动方向
     private var moveDx = 1f
     private var moveDy = 1f
     private var moveTicksLeft = 0
@@ -81,6 +81,7 @@ class PetService : Service() {
     private val doubleClickDelay = 300L
 
     private var bubbleView: LinearLayout? = null
+    private var bubbleParams: WindowManager.LayoutParams? = null
     private var chatRootView: LinearLayout? = null
 
     private var longPressTriggered = false
@@ -156,6 +157,7 @@ class PetService : Service() {
         workUri = sp.getString("work_uri", null)
         angryUri = sp.getString("angry_uri", null)
         chatUri = sp.getString("chat_uri", null)
+        lookUri = sp.getString("look_uri", null)
         petName = sp.getString("pet_name", "大肥鱼") ?: "大肥鱼"
         petSizeDp = sp.getInt("pet_size", 110)
         moveSpeed = sp.getInt("move_speed", 10)
@@ -207,6 +209,19 @@ class PetService : Service() {
     private fun cancelLongPress() {
         longPressRunnable?.let { handler.removeCallbacks(it) }
         longPressRunnable = null
+    }
+
+    private fun updateBubblePosition() {
+        val bp = bubbleParams ?: return
+        val bw = bubbleView ?: return
+        val screenWidth = resources.displayMetrics.widthPixels
+        val xPos = (params.x + params.width / 2 - 80).coerceIn(0, (screenWidth - 200).coerceAtLeast(0))
+        val yPos = (params.y - 130).coerceAtLeast(0)
+        bp.x = xPos
+        bp.y = yPos
+        try {
+            windowManager.updateViewLayout(bw, bp)
+        } catch (e: Exception) {}
     }
 
     private fun addPetView() {
@@ -264,6 +279,7 @@ class PetService : Service() {
                         params.x = initialX + dx.toInt()
                         params.y = initialY + dy.toInt()
                         windowManager.updateViewLayout(petView, params)
+                        updateBubblePosition()
                     }
                     true
                 }
@@ -339,9 +355,7 @@ class PetService : Service() {
         isActing = false
     }
 
-    // 平滑移动：每 40ms 移动少量像素，走一段时间后再随机换方向
     private fun startAutoMoveLoop() {
-        // 初始方向随机
         val angle = Random.nextDouble(0.0, Math.PI * 2)
         moveDx = kotlin.math.cos(angle).toFloat()
         moveDy = kotlin.math.sin(angle).toFloat()
@@ -355,7 +369,6 @@ class PetService : Service() {
                     val petWidth = params.width
                     val petHeight = params.height
 
-                    // 速度映射：6/10/14/18 对应更平滑的像素步长
                     pixelsPerTick = when {
                         moveSpeed <= 6 -> 1
                         moveSpeed <= 10 -> 2
@@ -395,6 +408,8 @@ class PetService : Service() {
                     }
 
                     windowManager.updateViewLayout(petView, params)
+                    updateBubblePosition()
+
                     if (walkUri != null) {
                         setImage(walkUri, animate = false)
                     } else if (idleUri != null) {
@@ -470,7 +485,7 @@ class PetService : Service() {
             val xPos = (params.x + params.width / 2 - 80).coerceIn(0, (screenWidth - 200).coerceAtLeast(0))
             val yPos = (params.y - 130).coerceAtLeast(0)
 
-            val bubbleParams = WindowManager.LayoutParams(
+            val bp = WindowManager.LayoutParams(
                 WindowManager.LayoutParams.WRAP_CONTENT,
                 WindowManager.LayoutParams.WRAP_CONTENT,
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
@@ -487,13 +502,17 @@ class PetService : Service() {
             }
 
             bubbleView = wrapper
-            windowManager.addView(wrapper, bubbleParams)
+            bubbleParams = bp
+            windowManager.addView(wrapper, bp)
 
             handler.postDelayed({
                 try {
                     windowManager.removeView(wrapper)
                 } catch (e: Exception) {}
-                if (bubbleView === wrapper) bubbleView = null
+                if (bubbleView === wrapper) {
+                    bubbleView = null
+                    bubbleParams = null
+                }
             }, 3800)
         }
     }
@@ -552,8 +571,12 @@ class PetService : Service() {
             return
         }
 
+        // 看屏幕专用动画
+        if (lookUri != null) {
+            setImage(lookUri, animate = true)
+        }
         showBubble("我看一下屏幕……")
-        handler.postDelayed({ captureLatestFrameAndAnalyze() }, 350)
+        handler.postDelayed({ captureLatestFrameAndAnalyze() }, 450)
     }
 
     private fun captureLatestFrameAndAnalyze() {
