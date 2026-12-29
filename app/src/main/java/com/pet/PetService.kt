@@ -69,8 +69,12 @@ class PetService : Service() {
     private var isActing = false
     private var currentGifUri: String? = null
 
-    private var moveDx = 1
-    private var moveDy = 1
+    // 平滑移动方向
+    private var moveDx = 1f
+    private var moveDy = 1f
+    private var moveTicksLeft = 0
+    private var moveInterval = 40L
+    private var pixelsPerTick = 1
 
     private var lastClickTime = 0L
     private var clickCount = 0
@@ -335,7 +339,14 @@ class PetService : Service() {
         isActing = false
     }
 
+    // 平滑移动：每 40ms 移动少量像素，走一段时间后再随机换方向
     private fun startAutoMoveLoop() {
+        // 初始方向随机
+        val angle = Random.nextDouble(0.0, Math.PI * 2)
+        moveDx = kotlin.math.cos(angle).toFloat()
+        moveDy = kotlin.math.sin(angle).toFloat()
+        moveTicksLeft = Random.nextInt(20, 80)
+
         handler.post(object : Runnable {
             override fun run() {
                 if (!isDragging && !isActing && ::petView.isInitialized) {
@@ -344,33 +355,43 @@ class PetService : Service() {
                     val petWidth = params.width
                     val petHeight = params.height
 
-                    val step = (moveSpeed * resources.displayMetrics.density).toInt()
-
-                    if (Random.nextInt(100) < 25) {
-                        moveDx = if (Random.nextBoolean()) 1 else -1
+                    // 速度映射：6/10/14/18 对应更平滑的像素步长
+                    pixelsPerTick = when {
+                        moveSpeed <= 6 -> 1
+                        moveSpeed <= 10 -> 2
+                        moveSpeed <= 14 -> 3
+                        else -> 4
                     }
-                    if (Random.nextInt(100) < 25) {
-                        moveDy = if (Random.nextBoolean()) 1 else -1
+
+                    if (moveTicksLeft <= 0) {
+                        val newAngle = Random.nextDouble(0.0, Math.PI * 2)
+                        moveDx = kotlin.math.cos(newAngle).toFloat()
+                        moveDy = kotlin.math.sin(newAngle).toFloat()
+                        moveTicksLeft = Random.nextInt(20, 80)
                     }
 
-                    params.x += moveDx * step
-                    params.y += moveDy * step
+                    params.x += (moveDx * pixelsPerTick).toInt().let {
+                        if (it == 0) (if (moveDx >= 0) 1 else -1) else it
+                    }
+                    params.y += (moveDy * pixelsPerTick).toInt().let {
+                        if (it == 0) (if (moveDy >= 0) 1 else -1) else it
+                    }
 
                     if (params.x <= 0) {
                         params.x = 0
-                        moveDx = 1
+                        moveDx = abs(moveDx)
                     }
                     if (params.x >= screenWidth - petWidth) {
                         params.x = screenWidth - petWidth
-                        moveDx = -1
+                        moveDx = -abs(moveDx)
                     }
                     if (params.y <= 0) {
                         params.y = 0
-                        moveDy = 1
+                        moveDy = abs(moveDy)
                     }
                     if (params.y >= screenHeight - petHeight) {
                         params.y = screenHeight - petHeight
-                        moveDy = -1
+                        moveDy = -abs(moveDy)
                     }
 
                     windowManager.updateViewLayout(petView, params)
@@ -379,8 +400,9 @@ class PetService : Service() {
                     } else if (idleUri != null) {
                         setImage(idleUri, animate = false)
                     }
+                    moveTicksLeft--
                 }
-                handler.postDelayed(this, 1200)
+                handler.postDelayed(this, moveInterval)
             }
         })
     }
