@@ -36,7 +36,8 @@ class MainActivity : AppCompatActivity() {
         "sleep_uri" to "日常动作2(睡觉)",
         "work_uri" to "日常动作3(工作)",
         "angry_uri" to "生气图",
-        "chat_uri" to "聊天背景图"
+        "chat_uri" to "聊天背景图",
+        "look_uri" to "看屏幕动画"
     )
 
     private val sizes = listOf(80, 100, 120, 140)
