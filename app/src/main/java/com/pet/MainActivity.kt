@@ -12,6 +12,7 @@ import android.os.Bundle
 import android.provider.Settings
 import android.text.InputType
 import android.view.Gravity
+import android.view.View
 import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
@@ -41,8 +42,6 @@ class MainActivity : AppCompatActivity() {
     )
 
     private val sizes = listOf(80, 100, 120, 140)
-
-    private var showAdvanced = false
 
     private fun cuteButton(textStr: String, onClick: () -> Unit): Button {
         return Button(this).apply {
@@ -149,10 +148,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContentView(buildMainView())
-    }
 
-    private fun buildMainView(): ScrollView {
         val scroll = ScrollView(this)
         scroll.setBackgroundColor(Color.parseColor("#14101E"))
 
@@ -173,7 +169,6 @@ class MainActivity : AppCompatActivity() {
 
         val sp = getSharedPreferences("pet", MODE_PRIVATE)
 
-        // 基础设置
         layout.addView(sectionTitle("基础设置"))
 
         val etName = cuteInput("给桌宠起个名字", sp.getString("pet_name", "大肥鱼") ?: "大肥鱼")
@@ -218,7 +213,6 @@ class MainActivity : AppCompatActivity() {
             Toast.makeText(this@MainActivity, "位置已重置，重启桌宠生效", Toast.LENGTH_SHORT).show()
         })
 
-        // 动作图片
         layout.addView(sectionTitle("动作图片"))
 
         for ((key, label) in slots) {
@@ -226,97 +220,106 @@ class MainActivity : AppCompatActivity() {
             layout.addView(cuteButton("选择 $label") { picker() })
         }
 
-        // 高级设置（折叠）
-        layout.addView(purpleButton(if (showAdvanced) "收起高级设置 ▲" else "展开高级设置 ▼") {
-            showAdvanced = !showAdvanced
-            recreate()
-        })
-
-        if (showAdvanced) {
-            layout.addView(sectionTitle("上次记录"))
-
-            layout.addView(purpleButton("查看上次设置") {
-                val sb = StringBuilder()
-                for ((key, label) in slots) {
-                    val uri = sp.getString("last_$key", null)
-                    val time = sp.getString("last_${key}_time", "无") ?: "无"
-                    val shortUri = if (uri != null) uri.substringAfterLast("/").take(30) else "未选择"
-                    sb.append("$label：$shortUri（$time）\n")
-                }
-                AlertDialog.Builder(this@MainActivity)
-                    .setTitle("上次选图记录")
-                    .setMessage(sb.toString())
-                    .setPositiveButton("知道了", null)
-                    .show()
-            })
-
-            layout.addView(purpleButton("应用上次设置") {
-                val editor = sp.edit()
-                var count = 0
-                for ((key, _) in slots) {
-                    val lastUri = sp.getString("last_$key", null)
-                    if (lastUri != null) {
-                        editor.putString(key, lastUri)
-                        count++
-                    }
-                }
-                editor.apply()
-                Toast.makeText(this@MainActivity, "已恢复 $count 个上次选图", Toast.LENGTH_SHORT).show()
-            })
-
-            layout.addView(sectionTitle("AI 设置"))
-
-            val etApiUrl = cuteInput("AI接口地址", sp.getString("ai_url", "") ?: "")
-            layout.addView(etApiUrl)
-
-            val etApiKey = cuteInput("API Key", sp.getString("ai_key", "") ?: "", true)
-            layout.addView(etApiKey)
-
-            val etModel = cuteInput("模型名", sp.getString("ai_model", "deepseek-flash") ?: "deepseek-flash")
-            layout.addView(etModel)
-
-            layout.addView(cuteButton("保存 AI 设置") {
-                sp.edit()
-                    .putString("ai_url", etApiUrl.text.toString().trim())
-                    .putString("ai_key", etApiKey.text.toString().trim())
-                    .putString("ai_model", etModel.text.toString().trim().ifEmpty { "deepseek-flash" })
-                    .apply()
-                Toast.makeText(this@MainActivity, "AI设置已保存", Toast.LENGTH_SHORT).show()
-            })
-
-            layout.addView(cuteButton("清空聊天记录") {
-                sp.edit().putString("chat_history", "").apply()
-                Toast.makeText(this@MainActivity, "聊天记录已清空", Toast.LENGTH_SHORT).show()
-            })
-
-            layout.addView(sectionTitle("权限与启动"))
-
-            layout.addView(purpleButton("开启屏幕捕获授权（只需一次）") {
-                val mgr = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
-                mediaProjectionLauncher.launch(mgr.createScreenCaptureIntent())
-            })
-
-            layout.addView(purpleButton("开启悬浮窗权限") {
-                startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
-            })
-
-            layout.addView(cuteButton("启动桌宠") {
-                if (!Settings.canDrawOverlays(this@MainActivity)) {
-                    Toast.makeText(this@MainActivity, "请先开启悬浮窗权限", Toast.LENGTH_SHORT).show()
-                    return@cuteButton
-                }
-                startService(Intent(this@MainActivity, PetService::class.java))
-                Toast.makeText(this@MainActivity, "正在启动桌宠...", Toast.LENGTH_SHORT).show()
-                moveTaskToBack(true)
-            })
-
-            layout.addView(purpleButton("停止桌宠") {
-                stopService(Intent(this@MainActivity, PetService::class.java))
-                Toast.makeText(this@MainActivity, "已停止", Toast.LENGTH_SHORT).show()
-            })
+        val advancedContainer = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            visibility = View.GONE
         }
 
-        return scroll
+        advancedContainer.addView(sectionTitle("上次记录"))
+
+        advancedContainer.addView(purpleButton("查看上次设置") {
+            val sb = StringBuilder()
+            for ((key, label) in slots) {
+                val uri = sp.getString("last_$key", null)
+                val time = sp.getString("last_${key}_time", "无") ?: "无"
+                val shortUri = if (uri != null) uri.substringAfterLast("/").take(30) else "未选择"
+                sb.append("$label：$shortUri（$time）\n")
+            }
+            AlertDialog.Builder(this@MainActivity)
+                .setTitle("上次选图记录")
+                .setMessage(sb.toString())
+                .setPositiveButton("知道了", null)
+                .show()
+        })
+
+        advancedContainer.addView(purpleButton("应用上次设置") {
+            val editor = sp.edit()
+            var count = 0
+            for ((key, _) in slots) {
+                val lastUri = sp.getString("last_$key", null)
+                if (lastUri != null) {
+                    editor.putString(key, lastUri)
+                    count++
+                }
+            }
+            editor.apply()
+            Toast.makeText(this@MainActivity, "已恢复 $count 个上次选图", Toast.LENGTH_SHORT).show()
+        })
+
+        advancedContainer.addView(sectionTitle("AI 设置"))
+
+        val etApiUrl = cuteInput("AI接口地址", sp.getString("ai_url", "") ?: "")
+        advancedContainer.addView(etApiUrl)
+
+        val etApiKey = cuteInput("API Key", sp.getString("ai_key", "") ?: "", true)
+        advancedContainer.addView(etApiKey)
+
+        val etModel = cuteInput("模型名", sp.getString("ai_model", "deepseek-flash") ?: "deepseek-flash")
+        advancedContainer.addView(etModel)
+
+        advancedContainer.addView(cuteButton("保存 AI 设置") {
+            sp.edit()
+                .putString("ai_url", etApiUrl.text.toString().trim())
+                .putString("ai_key", etApiKey.text.toString().trim())
+                .putString("ai_model", etModel.text.toString().trim().ifEmpty { "deepseek-flash" })
+                .apply()
+            Toast.makeText(this@MainActivity, "AI设置已保存", Toast.LENGTH_SHORT).show()
+        })
+
+        advancedContainer.addView(cuteButton("清空聊天记录") {
+            sp.edit().putString("chat_history", "").apply()
+            Toast.makeText(this@MainActivity, "聊天记录已清空", Toast.LENGTH_SHORT).show()
+        })
+
+        advancedContainer.addView(sectionTitle("权限与启动"))
+
+        advancedContainer.addView(purpleButton("开启屏幕捕获授权（只需一次）") {
+            val mgr = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+            mediaProjectionLauncher.launch(mgr.createScreenCaptureIntent())
+        })
+
+        advancedContainer.addView(purpleButton("开启悬浮窗权限") {
+            startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
+        })
+
+        advancedContainer.addView(cuteButton("启动桌宠") {
+            if (!Settings.canDrawOverlays(this@MainActivity)) {
+                Toast.makeText(this@MainActivity, "请先开启悬浮窗权限", Toast.LENGTH_SHORT).show()
+                return@cuteButton
+            }
+            startService(Intent(this@MainActivity, PetService::class.java))
+            Toast.makeText(this@MainActivity, "正在启动桌宠...", Toast.LENGTH_SHORT).show()
+            moveTaskToBack(true)
+        })
+
+        advancedContainer.addView(purpleButton("停止桌宠") {
+            stopService(Intent(this@MainActivity, PetService::class.java))
+            Toast.makeText(this@MainActivity, "已停止", Toast.LENGTH_SHORT).show()
+        })
+
+        val toggleBtn = purpleButton("展开高级设置 ▼") {
+            if (advancedContainer.visibility == View.GONE) {
+                advancedContainer.visibility = View.VISIBLE
+                text = "收起高级设置 ▲"
+            } else {
+                advancedContainer.visibility = View.GONE
+                text = "展开高级设置 ▼"
+            }
+        }
+        layout.addView(toggleBtn)
+        layout.addView(advancedContainer)
+
+        setContentView(scroll)
     }
 }
 
